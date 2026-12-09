@@ -1,11 +1,87 @@
 import { useEffect, useState } from "react";
-import { LoaderCircle, Pause, Play, Square, Volume2 } from "lucide-react";
+import { LoaderCircle, Pause, Play, Square, Star, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { GOOGLE_VOICES, isBrazilianVoice, type VoiceOptions } from "@/lib/voice-options";
+import {
+  GOOGLE_VOICES,
+  VOICE_TRAITS,
+  isBrazilianVoice,
+  voiceGender,
+  type VoiceGender,
+  type VoiceOptions,
+} from "@/lib/voice-options";
 import type { SpeechState } from "@/hooks/use-speech";
+
+function VoicePicker({ value, voices, onPick }: {
+  value: string;
+  voices: { id: string; label: string; timbre?: string }[];
+  onPick: (voice: string) => void;
+}) {
+  const selected = voices.find((v) => v.id === value) ?? voices[0];
+  return (
+    <div className="space-y-2">
+      <Select value={selected?.id} onValueChange={onPick}>
+        <SelectTrigger aria-label="Escolher voz"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          {voices.map((voice) => (
+            <SelectItem key={voice.id} value={voice.id}>{voice.label}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {selected?.timbre && <p className="text-xs text-muted-foreground">{selected.timbre}</p>}
+    </div>
+  );
+}
+
+function GoogleVoicePicker({ options, update, filter }: {
+  options: VoiceOptions;
+  update: (patch: Partial<VoiceOptions>) => void;
+  filter: (gender: VoiceGender) => boolean;
+}) {
+  const pool = GOOGLE_VOICES.filter((voice) => filter(voiceGender(voice)));
+  const fallback = pool[0] ?? "Fenrir";
+  const voice = filter(voiceGender(options.voice)) ? options.voice : fallback;
+  if (!pool.includes(voice as (typeof GOOGLE_VOICES)[number])) {
+    // current selection is in the other tab; the select still shows pool values
+  }
+  function toggleFavorite(name: string) {
+    const favorites = options.favorites.includes(name)
+      ? options.favorites.filter((v) => v !== name)
+      : [...options.favorites, name].slice(-12);
+    update({ favorites });
+  }
+  const isFavorite = options.favorites.includes(voice);
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          className="text-xs"
+          onClick={() => toggleFavorite(voice)}
+          aria-pressed={isFavorite}
+          aria-label={isFavorite ? "Remover dos favoritos" : "Salvar nos favoritos"}
+        >
+          <Star className={`size-4 ${isFavorite ? "fill-current text-amber-400" : ""}`} />
+          {isFavorite ? "Nos favoritos" : "Salvar nos favoritos"}
+        </Button>
+      </div>
+      <VoicePicker
+        value={voice}
+        onPick={(picked) => update({ voice: picked })}
+        voices={pool.map((name) => ({
+          id: name,
+          label: `${name} · ${VOICE_TRAITS[name]?.timbre ?? "Voz equilibrada"}`,
+          timbre: VOICE_TRAITS[name]?.timbre,
+        }))}
+      />
+    </div>
+  );
+}
 
 export function VoiceControls({ options, update, preview, state, stop }: {
   options: VoiceOptions; update: (patch: Partial<VoiceOptions>) => void;
@@ -27,7 +103,7 @@ export function VoiceControls({ options, update, preview, state, stop }: {
           <SelectTrigger id="voice-mode"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="google">Google · neural</SelectItem>
-            <SelectItem value="device">Aparelho · sem chamada à chave</SelectItem>
+            <SelectItem value="device">Aparelho · sem chave</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -41,18 +117,65 @@ export function VoiceControls({ options, update, preview, state, stop }: {
           </SelectContent>
         </Select>
       </div>
-      <div className="space-y-2">
-        <Label htmlFor="voice-name">Voz · português brasileiro</Label>
-        <Select value={options.mode === "google" ? options.voice : options.deviceVoice} onValueChange={(voice) => update(options.mode === "google" ? { voice } : { deviceVoice: voice })}>
-          <SelectTrigger id="voice-name"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            {options.mode === "google" ? GOOGLE_VOICES.map((voice) => <SelectItem key={voice} value={voice}>{voice}</SelectItem>) : <>
+      {options.mode === "google" ? (
+        <Tabs defaultValue="femininas">
+          <TabsList className="w-full">
+            <TabsTrigger value="femininas" className="flex-1">Femininas</TabsTrigger>
+            <TabsTrigger value="masculinas" className="flex-1">Masculinas</TabsTrigger>
+            <TabsTrigger value="favoritas" className="flex-1">
+              Favoritas{options.favorites.length ? ` (${options.favorites.length})` : ""}
+            </TabsTrigger>
+          </TabsList>
+          {([
+            ["femininas", (g: VoiceGender) => g === "feminina"],
+            ["masculinas", (g: VoiceGender) => g === "masculina"],
+          ] as const).map(([tabValue, filter]) => (
+            <div key={tabValue} role="tabpanel" data-tab={tabValue} className="mt-3 hidden [data-state=active]&:block" aria-hidden="true" />
+          ))}
+          {([
+            ["femininas", (g: VoiceGender) => g === "feminina"],
+            ["masculinas", (g: VoiceGender) => g === "masculina"],
+          ] as const).map(([tabValue, filter]) => (
+            <div key={tabValue} role="tabpanel" data-tab={tabValue} className="mt-3 hidden [data-state=active]&:block" aria-hidden="true" />
+          ))}
+          <TabsContent value="femininas" className="mt-3">
+            <GoogleVoicePicker options={options} update={update} filter={(g) => g === "feminina"} />
+          </TabsContent>
+          <TabsContent value="masculinas" className="mt-3">
+            <GoogleVoicePicker options={options} update={update} filter={(g) => g === "masculina"} />
+          </TabsContent>
+          <TabsContent value="favoritas" className="mt-3">
+            {options.favorites.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border p-4 text-center text-sm text-muted-foreground">
+                Escolha uma voz e toque em “Salvar nos favoritos” para ela aparecer aqui.
+              </p>
+            ) : (
+              <VoicePicker
+                value={options.favorites.includes(options.voice) ? options.voice : options.favorites[0]!}
+                onPick={(picked) => update({ voice: picked })}
+                voices={options.favorites.map((name) => ({
+                  id: name,
+                  label: `${name} · ${VOICE_TRAITS[name]?.timbre ?? "Voz equilibrada"}${voiceGender(name) === "feminina" ? " (fem.)" : " (masc.)"}`,
+                  timbre: VOICE_TRAITS[name]?.timbre,
+                }))}
+              />
+            )}
+          </TabsContent>
+        </Tabs>
+      ) : (
+        <div className="space-y-2">
+          <Label htmlFor="voice-device">Voz do aparelho</Label>
+          <Select value={options.deviceVoice} onValueChange={(deviceVoice) => update({ deviceVoice })}>
+            <SelectTrigger id="voice-device"><SelectValue /></SelectTrigger>
+            <SelectContent>
               <SelectItem value="default">{voices.length ? "Padrão pt-BR" : "Sem voz pt-BR instalada"}</SelectItem>
-              {voices.map((voice) => <SelectItem key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</SelectItem>)}
-            </>}
-          </SelectContent>
-        </Select>
-      </div>
+              {voices.map((voice) => (
+                <SelectItem key={voice.voiceURI} value={voice.voiceURI}>{voice.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
       <div className="space-y-3">
         <div className="flex justify-between"><Label>Velocidade</Label><span className="text-sm text-muted-foreground">{options.rate.toFixed(1)}×</span></div>
         <Slider aria-label="Velocidade da voz" min={0.5} max={2} step={0.1} value={[options.rate]} onValueChange={([rate]) => { if (rate !== undefined) update({ rate }); }} />

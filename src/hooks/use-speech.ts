@@ -65,19 +65,26 @@ export function useSpeech(keys: string, options: VoiceOptions) {
     const hasContext = contextText !== text;
     const chunks = splitSpeech(text);
 
-    function playDeviceSentence(index: number, id: string) {
+    function pickDeviceVoice(synth: SpeechSynthesis): SpeechSynthesisVoice | null {
+      const all = synth.getVoices();
+      const pt = all.filter((voice) => isBrazilianVoice(voice.lang));
+      const pool = pt.length ? pt : all.filter((voice) => /^pt/i.test(voice.lang));
+      return pool.find((voice) => voice.voiceURI === options.deviceVoice) ?? pool[0] ?? null;
+    }
+
+    function playDeviceSentence(index: number, id: string, attempt = 0): boolean {
       const synth = window.speechSynthesis;
       if (!synth || typeof SpeechSynthesisUtterance === "undefined") return false;
       if (index >= sentencesList.current.length) {
         setState(IDLE);
         return true;
       }
-      const voices = synth.getVoices().filter((voice) => isBrazilianVoice(voice.lang));
-      const voice = voices.find((voice) => voice.voiceURI === options.deviceVoice) ?? voices[0];
-      if (!voice || !ticket.current()) return false;
+      const voice = pickDeviceVoice(synth);
+      if (!voice) return false;
+      if (!ticket.current()) return false;
       sentenceIndex.current = index;
-      const utterance = new SpeechSynthesisUtterance(sentencesList.current[index]);
-      utterance.lang = "pt-BR";
+      const utterance = new SpeechSynthesisUtterance(sentencesList.current[index] ?? "");
+      utterance.lang = voice.lang;
       utterance.voice = voice;
       utterance.rate = options.rate;
       utterance.pitch = options.pitch;
@@ -85,11 +92,25 @@ export function useSpeech(keys: string, options: VoiceOptions) {
         if (!ticket.current()) return;
         playDeviceSentence(index + 1, id);
       };
-      utterance.onerror = () => {
-        if (ticket.current()) {
-          setState(IDLE);
-          toast.error("A voz do aparelho não conseguiu reproduzir.");
+      utterance.onerror = (event) => {
+        const reason = typeof (event as SpeechSynthesisErrorEvent).error === "string"
+          ? (event as SpeechSynthesisErrorEvent).error
+          : "";
+        // "canceled"/"interrupted" acontecem na nossa própria pausa ou troca de frase;
+        // não são falhas. Alguns navegadores (Chrome/Android) também falham a primeira
+        // fala logo após um cancel(): tentar de novo resolve.
+        if (reason === "canceled" || reason === "interrupted") return;
+        if (!ticket.current()) return;
+        if (attempt < 2) {
+          window.setTimeout(() => {
+            if (!ticket.current()) return;
+            if (synth.speaking || synth.pending) synth.cancel();
+            playDeviceSentence(index, id, attempt + 1);
+          }, 180);
+          return;
         }
+        setState(IDLE);
+        toast.error("A voz do aparelho não conseguiu reproduzir.");
       };
       setState({
         id,
@@ -98,19 +119,31 @@ export function useSpeech(keys: string, options: VoiceOptions) {
         total: sentencesList.current.length,
         source: "device",
       });
-      synth.cancel();
+      // cancel() + speak() na mesma batida faz o Chrome engolir a fala nova:
+      // só cancele quando algo realmente estiver na fila.
+      if (synth.speaking || synth.pending) synth.cancel();
       synth.speak(utterance);
       return true;
     }
 
-    function device(remaining: string) {
+    async function device(remaining: string): Promise<boolean> {
+      const synth = window.speechSynthesis;
+      if (!synth || typeof SpeechSynthesisUtterance === "undefined") return false;
       sentencesList.current = splitSentences(remaining);
       resumeDevice.current = (index: number) => playDeviceSentence(index, id);
+      // Chrome/Android só lista as vozes depois de voiceschanged; espere um pouco.
+      if (!synth.getVoices().length) {
+        await new Promise<void>((resolve) => {
+          synth.addEventListener("voiceschanged", () => resolve(), { once: true });
+          window.setTimeout(resolve, 1500);
+        });
+        if (!ticket.current()) return false;
+      }
       return playDeviceSentence(0, id);
     }
 
     if (options.mode === "device" || !keys.trim()) {
-      if (!device(text))
+      if (!(await device(text)))
         toast.error("Nenhuma voz pt-BR disponível no aparelho. Escolha Google em Voz e leitura.");
       return;
     }
@@ -220,7 +253,7 @@ export function useSpeech(keys: string, options: VoiceOptions) {
         release.current = null;
         audioRef.current?.pause();
         audioRef.current = null;
-        if (device(chunks.slice(index).join(" ")))
+        if (await device(chunks.slice(index).join(" ")))
           toast.message("Usando a voz pt-BR do aparelho; Google indisponível.");
         else {
           setState(IDLE);

@@ -33,8 +33,11 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { useVoiceOptions } from "@/hooks/use-voice-options";
+import { getThemeWallpaperUrl } from "@/lib/theme-wallpapers";
 import { communityKey } from "@/lib/chat-fallback";
 import { useSpeech } from "@/hooks/use-speech";
+import { useAppearance } from "@/hooks/use-appearance";
+import { activeTheme } from "@/lib/appearance";
 import { VoiceControls, VoicePlayer } from "@/components/VoiceControls";
 import {
   Dialog,
@@ -68,20 +71,6 @@ type Snapshot = {
   tagline?: string;
   avatar_url?: string | null;
   accent?: string | null;
-};
-
-type AttemptEvent = {
-  phase: "start" | "first-token" | "done" | "error";
-  provider: string;
-  model: string;
-  index: number;
-  total: number;
-  fallback: boolean;
-  ms?: number;
-  chars?: number;
-  error?: string;
-  status?: number | null;
-  willFallback?: boolean;
 };
 
 function ChatRoom() {
@@ -260,8 +249,6 @@ function ChatSurface({
     [snapshot, profile, intense, spicy, chatId],
   );
 
-  const [attempts, setAttempts] = useState<AttemptEvent[]>([]);
-
   const [alts, setAlts] = useState<Record<string, string[]>>(initialAlts);
   const pendingAlts = useRef<string[] | null>(null);
   const {
@@ -274,16 +261,6 @@ function ChatSurface({
     id: chatId,
     messages: initialMessages,
     transport,
-    onData: (part) => {
-      if (part.type !== "data-attempt") return;
-      const data = part.data as AttemptEvent;
-      setAttempts((prev) => {
-        const next = prev.filter(
-          (a) => !(a.index === data.index && (a.phase === "start" || data.phase !== "first-token")),
-        );
-        return [...next, data];
-      });
-    },
     onError: (error) => toast.error(error.message || "A IA não respondeu. Tente de novo."),
   });
 
@@ -527,6 +504,15 @@ function ChatSurface({
 
   const { options: voiceOptions, update: updateVoiceOptions } = useVoiceOptions();
   const speech = useSpeech(profile?.gemini_api_keys ?? "", voiceOptions);
+  const appearance = useAppearance();
+  const wallpaper =
+    appearance.midnightMode || appearance.comfortMode
+      ? null
+      : getThemeWallpaperUrl(
+          activeTheme(appearance, new Date()),
+          appearance.mode,
+          appearance.midnightMode,
+        );
   const speakingId = speech.state.id;
   const speechPhase = speech.state.phase;
 
@@ -546,20 +532,9 @@ function ChatSurface({
       { id: assistantId, role: "assistant", parts: [{ type: "text", text: "" }] },
     ]);
     setLocalBusy(true);
-    setAttempts([
-      {
-        phase: "start",
-        provider: "Seu PC (modelo local)",
-        model: profile?.local_model ?? "local",
-        index: 1,
-        total: 1,
-        fallback: false,
-      },
-    ]);
-    const started = Date.now();
     try {
       let acc = "";
-      const chars = await streamLocalChat({
+      await streamLocalChat({
         baseUrl: profile!.local_base_url!,
         apiKey: profile?.local_api_key ?? null,
         model: profile!.local_model!,
@@ -593,33 +568,9 @@ function ChatSurface({
           );
         },
       });
-      setAttempts([
-        {
-          phase: "done",
-          provider: "Seu PC (modelo local)",
-          model: profile?.local_model ?? "local",
-          index: 1,
-          total: 1,
-          fallback: false,
-          ms: Date.now() - started,
-          chars,
-        },
-      ]);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       setMessages((prev) => prev.filter((m) => m.id !== assistantId));
-      setAttempts([
-        {
-          phase: "error",
-          provider: "Seu PC (modelo local)",
-          model: profile?.local_model ?? "local",
-          index: 1,
-          total: 1,
-          fallback: false,
-          ms: Date.now() - started,
-          error: reason,
-        },
-      ]);
       toast.error(
         `O modelo no seu PC não respondeu (${reason}). Confira se o programa está aberto e se ele aceita conexões do navegador.`,
       );
@@ -653,7 +604,6 @@ function ChatSurface({
     const text = input.trim();
     if (!text || isLoading) return;
     setInput("");
-    setAttempts([]);
     if (localMode) {
       await sendLocal(text);
       return;
@@ -680,7 +630,6 @@ function ChatSurface({
     if (!lastUser) return;
     // a fala do usuário fica salva; só pedimos a resposta de novo
     setMessages(withoutFallback);
-    setAttempts([]);
     await chatRegenerate({ body: { userSaved: true } });
   }
 
@@ -705,7 +654,6 @@ function ChatSurface({
     }
     pendingAlts.current = previous.length ? previous : null;
     setMessages(trimmed);
-    setAttempts([]);
     await chatRegenerate({ body: { userSaved: true, alternatives: previous } });
   }
 
@@ -786,7 +734,6 @@ function ChatSurface({
     setEditingId(null);
     setEditText("");
     setMessages(messages.slice(0, index));
-    setAttempts([]);
     await removeRows(tail);
     if (localMode) await sendLocal(text);
     else await sendCloud(text);
@@ -831,7 +778,21 @@ function ChatSurface({
   }
 
   return (
-    <div ref={shellRef} className="chat-shell flex min-w-0 flex-col overflow-hidden bg-background">
+    <div
+      ref={shellRef}
+      className="chat-shell flex min-w-0 flex-col overflow-hidden bg-background"
+      style={
+        wallpaper
+          ? {
+              backgroundImage:
+                `linear-gradient(color-mix(in oklab, var(--background) 72%, transparent), color-mix(in oklab, var(--background) 88%, transparent)), url("${wallpaper}")`,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+              backgroundAttachment: "fixed",
+            }
+          : undefined
+      }
+    >
       <header className="z-20 flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 bg-background/95 px-2 py-2 backdrop-blur-xl sm:gap-3 sm:px-4 sm:py-3">
         <Button asChild size="icon" variant="ghost" aria-label="Voltar">
           <Link to="/chat">
@@ -1118,38 +1079,14 @@ function ChatSurface({
               ],
             )}
 
-            {(status === "submitted" || attempts.length > 0) && (
+            {status === "submitted" && (
               <div className="flex justify-start">
                 <div className="max-w-[92%] rounded-2xl bg-card/60 px-5 py-4 text-sm text-muted-foreground">
-                  {status === "submitted" && (
-                    <span className="inline-flex gap-1">
-                      <span className="animate-pulse">●</span>
-                      <span className="animate-pulse [animation-delay:150ms]">●</span>
-                      <span className="animate-pulse [animation-delay:300ms]">●</span>
-                    </span>
-                  )}
-                  {attempts.length > 0 && (
-                    <ul className="mt-2 space-y-1 font-mono text-[11px] leading-relaxed">
-                      {attempts.map((a, i) => (
-                        <li
-                          key={`${a.index}-${a.phase}-${i}`}
-                          className={a.phase === "error" ? "text-amber-300" : ""}
-                        >
-                          <span className="text-foreground/70">
-                            {a.fallback ? "↪ " : ""}
-                            {a.provider} · {a.model}
-                          </span>{" "}
-                          {a.phase === "start" && "conectando…"}
-                          {a.phase === "first-token" && `1º token em ${a.ms} ms`}
-                          {a.phase === "done" && `ok · ${a.chars} chars · ${a.ms} ms`}
-                          {a.phase === "error" &&
-                            `falhou${a.status ? ` (HTTP ${a.status})` : ""} em ${a.ms} ms — ${a.error}${
-                              a.willFallback ? " · tentando o próximo provedor…" : ""
-                            }`}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  <span className="inline-flex gap-1">
+                    <span className="animate-pulse">●</span>
+                    <span className="animate-pulse [animation-delay:150ms]">●</span>
+                    <span className="animate-pulse [animation-delay:300ms]">●</span>
+                  </span>
                 </div>
               </div>
             )}
