@@ -32,12 +32,9 @@ import { CharacterAvatar } from "@/components/CharacterCard";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
-import { useVoiceOptions } from "@/hooks/use-voice-options";
-import { getThemeWallpaperUrl } from "@/lib/theme-wallpapers";
-import { communityKey } from "@/lib/chat-fallback";
 import { useSpeech } from "@/hooks/use-speech";
-import { useAppearance } from "@/hooks/use-appearance";
-import { activeTheme } from "@/lib/appearance";
+import { useVoiceOptions } from "@/hooks/use-voice-options";
+import { communityKey } from "@/lib/chat-fallback";
 import { VoiceControls, VoicePlayer } from "@/components/VoiceControls";
 import {
   Dialog,
@@ -504,15 +501,6 @@ function ChatSurface({
 
   const { options: voiceOptions, update: updateVoiceOptions } = useVoiceOptions();
   const speech = useSpeech(profile?.gemini_api_keys ?? "", voiceOptions);
-  const appearance = useAppearance();
-  const wallpaper =
-    appearance.midnightMode || appearance.comfortMode
-      ? null
-      : getThemeWallpaperUrl(
-          activeTheme(appearance, new Date()),
-          appearance.mode,
-          appearance.midnightMode,
-        );
   const speakingId = speech.state.id;
   const speechPhase = speech.state.phase;
 
@@ -780,20 +768,9 @@ function ChatSurface({
   return (
     <div
       ref={shellRef}
-      className="chat-shell flex min-w-0 flex-col overflow-hidden bg-background"
-      style={
-        wallpaper
-          ? {
-              backgroundImage:
-                `linear-gradient(color-mix(in oklab, var(--background) 72%, transparent), color-mix(in oklab, var(--background) 88%, transparent)), url("${wallpaper}")`,
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-              backgroundAttachment: "fixed",
-            }
-          : undefined
-      }
+      className="chat-shell flex min-w-0 flex-col overflow-hidden bg-transparent"
     >
-      <header className="z-20 flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 bg-background/95 px-2 py-2 backdrop-blur-xl sm:gap-3 sm:px-4 sm:py-3">
+      <header className="z-20 flex shrink-0 flex-wrap items-center gap-2 border-b border-border/60 bg-background/75 px-2 py-2 backdrop-blur-xl sm:gap-3 sm:px-4 sm:py-3">
         <Button asChild size="icon" variant="ghost" aria-label="Voltar">
           <Link to="/chat">
             <ArrowLeft className="size-4" />
@@ -1126,7 +1103,7 @@ function ChatSurface({
       />
       <form
         onSubmit={submit}
-        className="chat-composer shrink-0 border-t border-border/60 bg-background/85 px-3 py-3 backdrop-blur-xl"
+        className="chat-composer shrink-0 border-t border-border/60 bg-background/75 px-3 py-3 backdrop-blur-xl"
       >
         <div className="mx-auto flex w-full max-w-3xl items-end gap-2">
           <Textarea

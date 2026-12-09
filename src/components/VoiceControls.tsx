@@ -126,18 +126,6 @@ export function VoiceControls({ options, update, preview, state, stop }: {
               Favoritas{options.favorites.length ? ` (${options.favorites.length})` : ""}
             </TabsTrigger>
           </TabsList>
-          {([
-            ["femininas", (g: VoiceGender) => g === "feminina"],
-            ["masculinas", (g: VoiceGender) => g === "masculina"],
-          ] as const).map(([tabValue, filter]) => (
-            <div key={tabValue} role="tabpanel" data-tab={tabValue} className="mt-3 hidden [data-state=active]&:block" aria-hidden="true" />
-          ))}
-          {([
-            ["femininas", (g: VoiceGender) => g === "feminina"],
-            ["masculinas", (g: VoiceGender) => g === "masculina"],
-          ] as const).map(([tabValue, filter]) => (
-            <div key={tabValue} role="tabpanel" data-tab={tabValue} className="mt-3 hidden [data-state=active]&:block" aria-hidden="true" />
-          ))}
           <TabsContent value="femininas" className="mt-3">
             <GoogleVoicePicker options={options} update={update} filter={(g) => g === "feminina"} />
           </TabsContent>

@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { activeTheme, APPEARANCE_KEY, DEFAULT_APPEARANCE, normalizeAppearance, ORIGINAL_APPEARANCE, type Appearance } from "@/lib/appearance";
+import { getThemeWallpaperUrl } from "@/lib/theme-wallpapers";
 
 let snapshot = DEFAULT_APPEARANCE;
 const listeners = new Set<() => void>();
@@ -23,6 +24,17 @@ function applyAppearance() {
   root.dataset["bubbles"] = snapshot.bubbles;
   root.style.setProperty("--reading-size", `${snapshot.textSize}px`);
   root.style.setProperty("--comfort-opacity", `${(snapshot.comfortIntensity ?? 40) / 100}`);
+  // Papel de parede do tema em todo o app; some no ultra-escuro e no conforto ocular.
+  const body = document.body;
+  if (snapshot.midnightMode || snapshot.comfortMode) {
+    body.style.backgroundImage = "none";
+    return;
+  }
+  const wallpaper = getThemeWallpaperUrl(activeTheme(snapshot, new Date()), snapshot.mode, snapshot.midnightMode);
+  body.style.backgroundImage = `linear-gradient(color-mix(in oklab, var(--background) 76%, transparent), color-mix(in oklab, var(--background) 90%, transparent)), url("${wallpaper}")`;
+  body.style.backgroundSize = "cover";
+  body.style.backgroundPosition = "center";
+  body.style.backgroundAttachment = "fixed";
 }
 export function useAppearance() {
   return useSyncExternalStore(subscribe, () => snapshot, () => DEFAULT_APPEARANCE);
