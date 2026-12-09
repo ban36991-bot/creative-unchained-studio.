@@ -10,10 +10,10 @@ describe("anime theme wallpapers", () => {
   });
 
   it("uses the right time-of-day image for each mode", () => {
-    expect(getThemeWallpaperUrl("vaporwave", "original")).toContain("bg-176/sunset-1920.jpg");
-    expect(getThemeWallpaperUrl("vaporwave", "light")).toContain("bg-176/day-1920.jpg");
-    expect(getThemeWallpaperUrl("vaporwave", "dark")).toContain("bg-176/night-1920.jpg");
-    expect(getThemeWallpaperUrl("vaporwave", "light", true)).toContain("bg-176/night-1920.jpg");
+    expect(getThemeWallpaperUrl("vaporwave", "original")).toContain("bg-472/sunset-1920.jpg");
+    expect(getThemeWallpaperUrl("vaporwave", "light")).toContain("bg-472/day-1920.jpg");
+    expect(getThemeWallpaperUrl("vaporwave", "dark")).toContain("bg-472/night-1920.jpg");
+    expect(getThemeWallpaperUrl("vaporwave", "light", true)).toContain("bg-472/night-1920.jpg");
   });
 
   it("uses secure, permanent AniBG image URLs", () => {

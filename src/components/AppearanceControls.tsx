@@ -224,6 +224,21 @@ export function AppearanceControls() {
         </p>
       </div>
 
+      <div className="space-y-2 border-b border-border pb-4">
+        <label className="flex items-center justify-between gap-3 text-sm">
+          Imagens de fundo dos temas
+          <Switch
+            checked={preferences.wallpaper}
+            onCheckedChange={(wallpaper) => updateAppearance({ wallpaper })}
+            aria-label="Imagens de fundo dos temas"
+          />
+        </label>
+        <p className="text-xs text-muted-foreground">
+          Cada tema ganha um cenário ilustrado no fundo do app, que muda com o dia e a noite. Desligue
+          para voltar às cores puras.
+        </p>
+      </div>
+
       <div className="grid grid-cols-2 gap-3">
         <label className="space-y-2 text-sm">
           Fonte

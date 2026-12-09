@@ -51,6 +51,7 @@ export type Appearance = {
   comfortIntensity: number;
   midnightMode: boolean;
   automatic: boolean;
+  wallpaper: boolean;
   font: "auto" | "original" | "pixel" | "serif" | "mono";
   bubbles: "auto" | "original" | "rounded" | "pixel" | "minimal";
   textSize: number;
@@ -63,6 +64,7 @@ export const DEFAULT_APPEARANCE: Appearance = {
   comfortIntensity: 40,
   midnightMode: false,
   automatic: true,
+  wallpaper: false,
   font: "auto",
   bubbles: "auto",
   textSize: 16,
@@ -75,6 +77,7 @@ export const ORIGINAL_APPEARANCE: Appearance = {
   comfortIntensity: 40,
   midnightMode: false,
   automatic: false,
+  wallpaper: false,
   font: "original",
   bubbles: "original",
   textSize: 16,
@@ -95,6 +98,7 @@ export function normalizeAppearance(value: unknown): Appearance {
         : 40,
     midnightMode: typeof v["midnightMode"] === "boolean" ? v["midnightMode"] : false,
     automatic: typeof v["automatic"] === "boolean" ? v["automatic"] : true,
+    wallpaper: typeof v["wallpaper"] === "boolean" ? v["wallpaper"] : false,
     font: ["auto", "original", "pixel", "serif", "mono"].includes(String(v["font"]))
       ? (v["font"] as Appearance["font"])
       : "auto",
